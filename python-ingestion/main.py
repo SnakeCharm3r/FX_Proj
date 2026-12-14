@@ -22,6 +22,9 @@ import math
 from dotenv import load_dotenv
 
 load_dotenv()
+# Keep account authorization material outside the tracked project .env.
+# The optional local overlay is ignored by Git and takes precedence when present.
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env.credentials"), override=True)
 
 # ── Logging setup ─────────────────────────────────────────────────────────────
 log_level = getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO)
@@ -138,7 +141,7 @@ def main():
     parser.add_argument("--sim", action="store_true", help="Run with simulated ticks (no cTrader API needed)")
     args = parser.parse_args()
 
-    if not args.sim and os.getenv("ORDERFLOW_CONNECTOR", "clusterdelta") != "ctrader":
+    if not args.sim and os.getenv("ORDERFLOW_CONNECTOR", "clusterdelta") != "ctrader" and os.getenv("CTRADER_ENABLED", "false").lower() != "true":
         logger.info("cTrader ingestion disabled: ClusterDelta data arrives through the MT5 bridge.")
         return
 
@@ -172,7 +175,7 @@ def main():
         sim.start()
     else:
         # Validate credentials
-        required = ["CLIENT_ID", "CLIENT_SECRET", "ACCOUNT_ID"]
+        required = ["CLIENT_ID", "CLIENT_SECRET", "ACCOUNT_ID", "ACCESS_TOKEN"]
         missing  = [k for k in required if not os.getenv(k)]
         if missing:
             logger.error(f"Missing required env vars: {', '.join(missing)}")

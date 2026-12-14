@@ -240,7 +240,7 @@ def analyze_zone_penetrations(broker_data, footprint_data, zones):
                         future_changes.append(fp_bar['close'] - nfp['close'])
 
             if len(future_changes) < REVERSAL_BARS:
-                continue
+                continae
 
             avg_future = statistics.mean(future_changes[:REVERSAL_BARS])
             max_future = max(future_changes[:REVERSAL_BARS])

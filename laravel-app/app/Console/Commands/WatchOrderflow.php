@@ -18,6 +18,7 @@ class WatchOrderflow extends Command
             $this->call('price-zones:observe');
             $this->call('orderflow:process');
             $this->call('opportunities:process');
+            $this->call('ctrader:process-opportunities');
             $this->call('setups:track-targets');
             sleep($interval);
         }

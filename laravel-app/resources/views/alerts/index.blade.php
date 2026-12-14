@@ -44,7 +44,8 @@
         <span style="font-size:.65rem;color:var(--text-muted-custom)">{{ $alertLogs->total() ?? 0 }} total</span>
     </div>
     <div style="overflow-x:auto">
-        <table class="table table-dark table-hover of-table mb-0">
+        <table class="table table-dark table-hover of-table alert-log-table mb-0">
+            <colgroup><col class="alert-time-col"><col class="alert-channel-col"><col class="alert-type-col"><col class="alert-message-col"><col class="alert-status-col"></colgroup>
             <thead><tr><th>Time</th><th>Channel</th><th>Type</th><th>Message</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse($alertLogs as $log)
@@ -57,7 +58,7 @@
                         @endif
                     </td>
                     <td><span class="badge" style="background:var(--bg-panel);border:1px solid var(--bg-border);color:#8d97b0;font-size:.65rem">{{ $log->type }}</span></td>
-                    <td style="font-size:.78rem;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ $log->message }}</td>
+                    <td class="alert-message">{{ $log->message }}</td>
                     <td>
                         @if($log->status==='sent') <span style="color:var(--green-bull);font-size:.72rem">✓ Sent</span>
                         @elseif($log->status==='failed') <span style="color:var(--red-bear);font-size:.72rem" title="{{ $log->error }}">✕ Failed</span>
@@ -72,11 +73,32 @@
         </table>
     </div>
     @if($alertLogs->hasPages())
-    <div class="p-3 d-flex justify-content-center" style="border-top:1px solid var(--bg-border)">{{ $alertLogs->links() }}</div>
+    <div class="alert-pagination p-3 d-flex justify-content-center" style="border-top:1px solid var(--bg-border)">{{ $alertLogs->links('pagination::bootstrap-5') }}</div>
     @endif
 </div>
 
 @endsection
+
+@push('styles')
+<style>
+    .alert-log-table { width:100%; min-width:720px; table-layout:fixed; }
+    .alert-time-col { width:18%; }
+    .alert-channel-col { width:15%; }
+    .alert-type-col { width:15%; }
+    .alert-message-col { width:40%; }
+    .alert-status-col { width:12%; }
+    .alert-log-table th, .alert-log-table td { overflow-wrap:anywhere; }
+    .alert-log-table td.alert-message { white-space:normal; line-height:1.45; }
+    .alert-pagination .pagination { margin-bottom:0; }
+    .alert-pagination .page-link { color:#dce3ef; background:var(--bg-panel); border-color:var(--bg-border); }
+    .alert-pagination .page-link:hover { color:var(--gold); background:var(--bg-card); border-color:var(--gold-dim); }
+    .alert-pagination .page-item.active .page-link { color:#101218; background:var(--gold); border-color:var(--gold); }
+    .alert-pagination .page-item.disabled .page-link { color:#6c7793; background:#11141b; border-color:var(--bg-border); }
+    @media (max-width:768px) {
+        .alert-log-table { min-width:760px; }
+    }
+</style>
+@endpush
 
 @push('scripts')
 <script>

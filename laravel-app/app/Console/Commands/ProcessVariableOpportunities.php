@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 
 class ProcessVariableOpportunities extends Command
 {
-    protected $signature='opportunities:process {--date= : Import a historical UTC trading date without sending live alerts} {--notify-historical : Send imported candidates with an explicit historical label}';
+    protected $signature='opportunities:process {--date= : Import an Africa/Dar_es_Salaam trading date without sending live alerts} {--notify-historical : Send imported candidates with an explicit historical label}';
     protected $description='Record M5 variable-strength opportunities and notify Telegram once per completed signal candle';
     public function handle(VariableOpportunityService $opportunities): int
     {

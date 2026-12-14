@@ -5,6 +5,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/framework/ctrader-ingestion.lock
 /vendor
 .env
 .env.backup

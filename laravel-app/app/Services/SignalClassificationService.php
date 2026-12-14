@@ -71,6 +71,7 @@ class SignalClassificationService
      */
     public function detectFalsePositive(array $bar, array $prefixBars, string $direction): array
     {
+        $directionKey = strtolower($direction);
         $delta = $bar['delta'] ?? 0;
         $totalVolume = ($bar['ask'] ?? 0) + ($bar['bid'] ?? 0);
         $deltaPct = $totalVolume > 0 ? ($delta / $totalVolume * 100) : 0;
@@ -79,7 +80,7 @@ class SignalClassificationService
 
         // Calculate previous delta trend
         $prevDeltas = [];
-        $lookback = $this->params['false_positive_detection'][$direction]['lookback_bars'] ?? 3;
+        $lookback = $this->params['false_positive_detection'][$directionKey]['lookback_bars'] ?? 3;
         for ($i = max(0, count($prefixBars) - $lookback); $i < count($prefixBars); $i++) {
             $prevBar = $prefixBars[$i];
             $prevTotal = ($prevBar['ask'] ?? 0) + ($prevBar['bid'] ?? 0);
@@ -89,12 +90,13 @@ class SignalClassificationService
         }
         $avgPrevDelta = count($prevDeltas) > 0 ? array_sum($prevDeltas) / count($prevDeltas) : 0;
 
-        $params = $this->params['false_positive_detection'][$direction] ?? [];
+        $params = $this->params['false_positive_detection'][$directionKey]
+            ?? $this->defaultParameters()['false_positive_detection'][$directionKey];
 
         $isFalsePositive = false;
         $riskLevel = 'none';
 
-        if ($direction === 'BUY') {
+        if ($directionKey === 'buy') {
             // Check for buy false positive (positive delta but price falls)
             if ($deltaPct > $params['delta_threshold']) {
                 if ($bidAskRatio > $params['bid_ask_ratio_threshold']) {

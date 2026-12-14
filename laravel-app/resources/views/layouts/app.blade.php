@@ -24,15 +24,20 @@
         body { font-family: 'Inter', sans-serif; background: var(--bg-base); color: #e2e8f0; min-height: 100vh; overflow-x: hidden; }
 
         /* Sidebar */
-        #sidebar { width:220px; min-height:100vh; background:var(--bg-card); border-right:1px solid var(--bg-border); position:fixed; top:0; left:0; z-index:1040; display:flex; flex-direction:column; transition:width .25s; }
+        #sidebar { width:220px; height:100vh; height:100dvh; min-height:0; background:var(--bg-card); border-right:1px solid var(--bg-border); position:fixed; top:0; left:0; z-index:1040; display:flex; flex-direction:column; overflow:hidden; transition:width .25s; }
         #sidebar .brand { padding:1.25rem 1.25rem 1rem; border-bottom:1px solid var(--bg-border); }
         #sidebar .brand span.logo-text { font-size:1.1rem; font-weight:700; color:var(--gold); letter-spacing:.03em; }
         #sidebar .brand small { display:block; font-size:.65rem; color:var(--text-muted-custom); letter-spacing:.08em; text-transform:uppercase; }
-        #sidebar nav a { display:flex; align-items:center; gap:.65rem; padding:.65rem 1.25rem; color:#8d97b0; text-decoration:none; font-size:.875rem; font-weight:500; border-left:3px solid transparent; transition:all .18s; }
+        #sidebar nav { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; }
+        #sidebar nav a { display:flex; align-items:center; gap:.65rem; padding:.65rem 1.25rem; color:#8d97b0; text-decoration:none; font-size:.875rem; font-weight:500; white-space:nowrap; border-left:3px solid transparent; transition:all .18s; }
         #sidebar nav a:hover, #sidebar nav a.active { color:var(--gold); background:rgba(245,200,66,.06); border-left-color:var(--gold); }
         #sidebar nav a i { font-size:1rem; min-width:1.1rem; }
         #sidebar .sidebar-section { padding:.5rem 1.25rem .2rem; font-size:.65rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--text-muted-custom); }
-        #sidebar .connection-status { margin-top:auto; padding:1rem 1.25rem; border-top:1px solid var(--bg-border); }
+        #sidebar .connection-status { flex:0 0 auto; margin-top:auto; padding:1rem 1.25rem; border-top:1px solid var(--bg-border); background:var(--bg-card); }
+        #sidebar .feed-status-row { min-width:0; }
+        #sidebar .feed-status-dot.off { background:var(--red-bear); }
+        #sidebar .feed-status-name { font-size:.72rem; color:var(--text-muted-custom); }
+        #sidebar .feed-status-value { margin-left:auto; font-size:.68rem; color:var(--red-bear); white-space:nowrap; }
 
         /* Main */
         #main-content { margin-left:220px; min-height:100vh; display:flex; flex-direction:column; }
@@ -116,6 +121,7 @@
         <a href="{{ route('signals.index') }}"   class="{{ request()->routeIs('signals.*')       ? 'active':'' }}"><i class="bi bi-activity"></i> Signal History</a>
         <div class="sidebar-section mt-2">Orderflow</div>
         <a href="{{ route('orderflow.footprint') }}" class="{{ request()->routeIs('orderflow.footprint') ? 'active':'' }}"><i class="bi bi-grid-3x3"></i> Footprint</a>
+        <a href="{{ route('orderflow.ctrader-footprint') }}" class="{{ request()->routeIs('orderflow.ctrader-footprint') ? 'active':'' }}"><i class="bi bi-grid-1x2"></i> cTrader Tick Footprint</a>
         <a href="{{ route('orderflow.delta') }}"     class="{{ request()->routeIs('orderflow.delta')     ? 'active':'' }}"><i class="bi bi-arrow-left-right"></i> Delta Analysis</a>
         <a href="{{ route('orderflow.imbalance') }}" class="{{ request()->routeIs('orderflow.imbalance') ? 'active':'' }}"><i class="bi bi-layers-fill"></i> Imbalance Zones</a>
         <a href="{{ route('orderflow.cvd') }}"       class="{{ request()->routeIs('orderflow.cvd')       ? 'active':'' }}"><i class="bi bi-graph-up-arrow"></i> CVD</a>
@@ -131,9 +137,14 @@
             <span style="font-size:.7rem;color:#555;margin-left:auto" id="ws-label">Connecting…</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <span class="pulse-dot off" id="feed-dot"></span>
-            <span style="font-size:.75rem;color:var(--text-muted-custom)">Data Feed</span>
-            <span style="font-size:.7rem;color:#555;margin-left:auto" id="feed-label">Offline</span>
+            <span class="pulse-dot off feed-status-dot" id="clusterdelta-feed-dot"></span>
+            <span class="feed-status-name">ClusterDelta · GC</span>
+            <span class="feed-status-value" id="clusterdelta-feed-label">Checking</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 mt-1 feed-status-row">
+            <span class="pulse-dot off feed-status-dot" id="ctrader-feed-dot"></span>
+            <span class="feed-status-name">Pepperstone · XAUUSD</span>
+            <span class="feed-status-value" id="ctrader-feed-label">Checking</span>
         </div>
     </div>
 </aside>
@@ -255,35 +266,51 @@ Echo.channel('xauusd.ticks').listen('.tick.updated', (e) => {
     document.getElementById('price-change').textContent  = GF.formatPips(diff) + ' pts';
     document.getElementById('price-change').className    = 'price-change ' + (diff >= 0 ? 'text-success' : 'text-danger');
     document.getElementById('last-tick-time').textContent = 'Last tick: ' + new Date().toLocaleTimeString();
-    document.getElementById('feed-dot').classList.remove('off');
-    document.getElementById('feed-label').textContent = 'Live';
-    document.getElementById('feed-label').style.color = '#00c076';
 });
 
 @endif
-@if(config('orderflow.connector') === 'clusterdelta')
 async function pollClusterDelta() {
     try {
-        const tf = window.GFFollowActiveFeed === false ? window.GFTimeframe : null;
-        const response = await fetch('/api/feed-status' + (tf ? '?tf=' + encodeURIComponent(tf) : ''), {cache: 'no-store'});
+        const response = await fetch('/api/feed-status', {cache: 'no-store'});
         if (!response.ok) throw new Error('Feed unavailable');
         const feed = await response.json();
-        if (tf && tf !== window.GFTimeframe) return;
-        document.getElementById('feed-dot').classList.toggle('off', !feed.connected);
-        document.getElementById('feed-label').textContent = feed.connected ? 'ClusterDelta' : (feed.has_data ? 'Feed stale' : 'No MT5 bars');
+        setProviderStatus('clusterdelta', feed.connected, feed.connected ? 'Online' : (feed.has_data ? 'Stale' : 'Offline'), feed.last_received);
         const quote=feed.broker_quote;
         document.getElementById('live-price').textContent=quote ? GF.formatPrice(quote.close) : '—';
         document.getElementById('quote-source').textContent=quote ? 'MT5 XAUUSD · '+new Date(quote.received_at*1000).toLocaleTimeString() : 'MT5 XAUUSD · no fresh quote';
         document.getElementById('last-tick-time').textContent=feed.price ? 'GC footprint: '+GF.formatPrice(feed.price)+(feed.connected?'':' · stale') : 'GC footprint: unavailable';
         window.dispatchEvent(new CustomEvent('clusterdelta-metrics', {detail: feed}));
     } catch (_) {
-        document.getElementById('feed-dot').classList.add('off');
-        document.getElementById('feed-label').textContent = 'Unavailable';
+        setProviderStatus('clusterdelta', false, 'Offline');
     }
 }
 setInterval(pollClusterDelta, 10000);
 pollClusterDelta();
-@endif
+function setProviderStatus(provider, online, label, receivedAt = null) {
+    const dot = document.getElementById(provider + '-feed-dot');
+    const text = document.getElementById(provider + '-feed-label');
+    if (!dot || !text) return;
+    dot.classList.toggle('off', !online);
+    text.textContent = label;
+    text.style.color = online ? 'var(--green-bull)' : 'var(--red-bear)';
+    text.title = receivedAt ? 'Last data: ' + new Date(Number(receivedAt) * 1000).toLocaleTimeString() : label;
+}
+
+async function pollCTraderFeed() {
+    try {
+        const response = await fetch('/api/ctrader/footprint?tf=1m&bars=1', {cache: 'no-store'});
+        if (!response.ok) throw new Error('cTrader unavailable');
+        const feed = await response.json();
+        const online = feed.connected === true || feed.status === 'receiving';
+        const labels = {receiving:'Online',backfilling:'Backfilling',connected_idle:'Connected · no recent quote',stale:'Reconnecting',offline:'Offline'};
+        const label = labels[feed.status] || 'Checking';
+        setProviderStatus('ctrader', online, label, feed.updated_at);
+    } catch (_) {
+        setProviderStatus('ctrader', false, 'Offline');
+    }
+}
+setInterval(pollCTraderFeed, 10000);
+pollCTraderFeed();
 /* New setup */
 Echo.channel('xauusd.setups').listen('.setup.detected', (e) => {
     const type = e.direction?.toLowerCase();

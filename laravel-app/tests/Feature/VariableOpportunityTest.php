@@ -10,6 +10,7 @@ use App\Services\AlertDispatchService;
 use App\Services\FootprintService;
 use App\Services\MarketDataService;
 use App\Services\VariableOpportunityService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -22,6 +23,7 @@ class VariableOpportunityTest extends TestCase
         config(['database.default'=>'sqlite','database.connections.sqlite.database'=>':memory:',
             'orderflow.connector'=>'clusterdelta','clusterdelta.instrument'=>'GC',
             'price_zones.version'=>'rejection-swing-v2','orderflow.variable_min_rules'=>25,
+            'orderflow.variable_catchup_seconds'=>86400,
             'orderflow.external_alerts_enabled'=>false,'orderflow.variable_opportunities_enabled'=>true]);
         DB::purge('sqlite');Artisan::call('migrate',['--database'=>'sqlite','--force'=>true]);
     }
@@ -47,8 +49,11 @@ class VariableOpportunityTest extends TestCase
         $fp=\Mockery::mock(FootprintService::class);$fp->shouldReceive('bars')->andReturn([$fpBar]);
         $this->app->instance(FootprintService::class,$fp);
         $market=\Mockery::mock(MarketDataService::class);
-        $market->shouldReceive('storedBars')->once()->andReturn([json_encode($brokerBar)]);
-        $market->shouldReceive('storedBars')->once()->andReturn([]);
+        $market->shouldReceive('storedBars')->times(3)->andReturn(
+            [json_encode($brokerBar)],
+            [],
+            []
+        );
         $this->app->instance(MarketDataService::class,$market);
         $url='/api/variable-opportunities?date='.gmdate('Y-m-d',$time);
         $this->getJson($url)->assertOk()->assertJsonPath('price_source','mt5_broker')
@@ -56,6 +61,28 @@ class VariableOpportunityTest extends TestCase
         $this->getJson($url.'&price_source=GC_futures')->assertOk()->assertJsonPath('candles.0.close',4009.1);
         $this->getJson($url)->assertOk()->assertJsonPath('candles',[])
             ->assertJsonPath('chart_fresh',false)->assertJsonPath('feed_fresh',true);
+    }
+
+    public function test_opportunity_date_uses_the_dar_es_salaam_trading_day(): void
+    {
+        $candle=CarbonImmutable::parse('2026-11-26 01:00:00','Africa/Dar_es_Salaam')->utc()->timestamp;
+        VariableOpportunity::create(['evaluation_key'=>hash('sha256','eat-date-boundary'),'source'=>'clusterdelta',
+            'instrument'=>'GC','timeframe'=>'5m','strategy_version'=>VariableOpportunityService::VERSION,
+            'candle_time'=>$candle,'direction'=>'BUY','score'=>25,'entry'=>1,'stop_loss'=>.5,
+            'tp1'=>1.5,'tp2'=>2,'risk_points'=>.5,'delta_pct'=>12,'historical'=>true,
+            'evidence'=>[],'telegram_status'=>'historical']);
+        $replay=\Mockery::mock(\App\Services\StrategyDryRunService::class);
+        $replay->shouldReceive('archive')->andReturn([]);
+        $this->app->instance(\App\Services\StrategyDryRunService::class,$replay);
+        $fp=\Mockery::mock(FootprintService::class);$fp->shouldReceive('bars')->andReturn([]);
+        $this->app->instance(FootprintService::class,$fp);
+        $market=\Mockery::mock(MarketDataService::class);$market->shouldReceive('storedBars')->andReturn([]);
+        $this->app->instance(MarketDataService::class,$market);
+
+        $start=CarbonImmutable::parse('2026-11-26 00:00:00','Africa/Dar_es_Salaam')->utc()->timestamp;
+        $this->getJson('/api/variable-opportunities?date=2026-11-26&days=1')->assertOk()
+            ->assertJsonPath('period_start',$start)->assertJsonPath('summary.total',1)
+            ->assertJsonPath('coverage.footprint_bars',0)->assertJsonPath('coverage.chart_bars',0);
     }
 
     private function frame(array $bar): array
@@ -115,34 +142,43 @@ class VariableOpportunityTest extends TestCase
         $rows=$service->record($bars,$frames,$this->h1(),true);$this->assertSame(100,$rows[0]->score);
     }
 
-    public function test_stale_future_developing_and_mismatched_data_do_not_create_live_candidates(): void
+    public function test_late_valid_bars_are_caught_up_while_future_developing_and_mismatched_bars_are_rejected(): void
     {
         $bars=$this->history();$frames=$this->frames($bars);$service=app(VariableOpportunityService::class);
         $bad=$frames;$bad[20]['received_at']=now()->timestamp-120;
-        $this->assertSame([],$service->record($bars,$bad,[],false));
+        $caughtUp=$service->record($bars,$bad,[],false);
+        $this->assertCount(1,$caughtUp);$this->assertSame('pending',$caughtUp[0]->telegram_status);
+        VariableOpportunity::query()->delete();
         $bad=$frames;$bad[20]['time']=now()->timestamp+300;
         $this->assertSame([],$service->record($bars,$bad,[],false));
         $bad=$frames;$bad[20]['closed']=false;$this->assertSame([],$service->record($bars,$bad,[],false));
         $bad=$frames;$bad[20]['source_totals_match']=false;
         $this->assertSame([],$service->record($bars,$bad,[],false));
-        $market=\Mockery::mock(MarketDataService::class);$market->shouldReceive('bars')->andReturn(array_map('json_encode',array_reverse($bars)));
-        $fp=\Mockery::mock(FootprintService::class);$fp->shouldReceive('snapshot')->andReturn(['received_at'=>now()->timestamp-120,'bars'=>$frames]);
+        $market=\Mockery::mock(MarketDataService::class);$market->shouldReceive('storedBars')->with('5m',300)
+            ->andReturn(array_map('json_encode',array_reverse($bars)));
+        $fp=\Mockery::mock(FootprintService::class);
+        $fp->shouldReceive('bars')->with('5m',300)->andReturn([]);
+        $fp->shouldReceive('bars')->with('1h',500)->andReturn([]);
+        $fp->shouldReceive('imbalanceRuns')->andReturn([]);
         $this->app->instance(MarketDataService::class,$market);$this->app->instance(FootprintService::class,$fp);
-        $this->assertSame('waiting_for_fresh_footprint',$service->live()['status']);
-        $this->assertSame(0,VariableOpportunity::count());
+        $state=$service->live();
+        $this->assertSame('watching_with_catchup',$state['status']);$this->assertSame(1,$state['recorded']);
+        $this->assertSame(1,VariableOpportunity::count());
     }
 
-    public function test_telegram_delivery_has_simple_levels_and_occurs_once_even_after_repeated_evaluation(): void
+    public function test_telegram_delivery_uses_compact_prognosis_and_occurs_once_even_after_repeated_evaluation(): void
     {
         config(['orderflow.external_alerts_enabled'=>true]);$bars=$this->history();
         $alerts=\Mockery::mock(AlertDispatchService::class);
         $alerts->shouldReceive('dispatch')->once()->andReturnUsing(function($type,$message,$level,$setupId,$opportunityId){
             $this->assertSame('VARIABLE_OPPORTUNITY',$type);$this->assertNull($setupId);
-            $this->assertStringContainsString('GC · Buy opportunity',$message);
-            $this->assertStringContainsString('🟢 ▲ Positive Delta: <b>+20.0%</b>',$message);
-            $this->assertStringContainsString('📊 Volume: <b>200</b>',$message);
-            $this->assertStringContainsString('Confluence: <b>25%</b>',$message);
-            $this->assertStringNotContainsString('UTC',$message);$this->assertStringNotContainsString('Historical',$message);
+            $this->assertStringContainsString('GC · OPPORTUNITY',$message);
+            $this->assertStringContainsString('Trend: <b>Bullish</b>',$message);
+            $this->assertStringContainsString('Timeframe: <b>5M</b>',$message);
+            $this->assertStringContainsString('Delta: <b>+40 (+20.0%)</b>',$message);
+            $this->assertStringContainsString('Prognosis: <b>Failed Absorption · with trend</b>',$message);
+            $this->assertStringContainsString('Signal: <b>BUY</b>',$message);
+            $this->assertStringNotContainsString('Entry:',$message);$this->assertStringNotContainsString('Confluence:',$message);
             AlertLog::create(['variable_opportunity_id'=>$opportunityId,'channel'=>'telegram','type'=>$type,
                 'message'=>$message,'status'=>'sent']);
         });
@@ -150,24 +186,27 @@ class VariableOpportunityTest extends TestCase
         $row=$service->record($bars,$this->frames($bars),[],false)[0];
         $this->assertTrue($service->notify($row));$this->assertFalse($service->notify($row->fresh()));
         $this->assertSame('sent',$row->fresh()->telegram_status);$this->assertSame(1,AlertLog::count());
-        $this->assertStringContainsString('GC · Historical Buy opportunity',$service->message($row,true));
+        $this->assertStringContainsString('GC · HISTORICAL OPPORTUNITY',$service->message($row,true));
         $market=\Mockery::mock(MarketDataService::class);$market->shouldReceive('bars')->andReturn([]);
         $this->app->instance(MarketDataService::class,$market);
         $date=gmdate('Y-m-d',$row->candle_time);
         $this->getJson('/api/variable-opportunities?date='.$date)->assertOk()->assertJsonPath('summary.total',1)
             ->assertJsonPath('opportunities.0.score',25)->assertJsonPath('opportunities.0.telegram_status','sent');
-        $this->get('/opportunities')->assertOk()->assertSee('Variable entry opportunities')->assertSee('Entry candidates');
+        $this->get('/opportunities')->assertOk()->assertSee('GC order-flow opportunities')->assertSee('Signals in view');
     }
 
-    public function test_telegram_template_marks_negative_delta_and_uses_the_saved_bar_volume(): void
+    public function test_telegram_template_marks_negative_delta_and_gives_low_imbalance_sell_prognosis(): void
     {
-        $row=new VariableOpportunity(['instrument'=>'XAUUSD','direction'=>'SELL','score'=>75,
+        $row=new VariableOpportunity(['instrument'=>'XAUUSD','timeframe'=>'5m','direction'=>'SELL','score'=>75,
             'delta_pct'=>-23.3,'stop_loss'=>4100.25,'tp1'=>4080.50,'tp2'=>4070.25,
-            'evidence'=>['volume'=>834]]);
+            'evidence'=>['delta'=>-194,'h1_trend'=>'SELL','candle'=>[
+                'open'=>4100,'high'=>4101,'low'=>4090,'close'=>4091]]]);
 
         $message=app(VariableOpportunityService::class)->message($row);
-        $this->assertStringContainsString('XAUUSD · Sell opportunity',$message);
-        $this->assertStringContainsString('🔴 ▼ Negative Delta: <b>-23.3%</b>',$message);
-        $this->assertStringContainsString('📊 Volume: <b>834</b>',$message);
+        $this->assertStringContainsString('XAUUSD · OPPORTUNITY',$message);
+        $this->assertStringContainsString('Trend: <b>Bearish</b>',$message);
+        $this->assertStringContainsString('Delta: <b>-194 (-23.3%)</b>',$message);
+        $this->assertStringContainsString('Prognosis: <b>Imbalance on Low · with trend</b>',$message);
+        $this->assertStringContainsString('Signal: <b>SELL</b>',$message);
     }
 }

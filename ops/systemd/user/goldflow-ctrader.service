@@ -1,0 +1,19 @@
+[Unit]
+Description=GoldFlow Pro Pepperstone cTrader XAUUSD tick feed
+Wants=goldflow-web.service
+After=goldflow-web.service
+PartOf=goldflow.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=/var/www/FX_Proj
+Environment=PYTHONUNBUFFERED=1
+Environment=CTRADER_ENABLED=true
+ExecStart=/usr/bin/flock --no-fork -n /var/www/FX_Proj/laravel-app/storage/framework/ctrader-ingestion.lock /var/www/FX_Proj/python-ingestion/.venv/bin/python python-ingestion/main.py
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal

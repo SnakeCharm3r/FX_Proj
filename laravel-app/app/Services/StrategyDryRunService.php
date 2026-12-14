@@ -147,10 +147,11 @@ class StrategyDryRunService
             'finding'=>$this->potentialFinding($direction,$participation['state'],$sequence,$zone)];
     }
 
-    public function archive(string $kind,string $date): array
+    public function archive(string $kind,string $date,string $timeframe='5m'): array
     {
         $instrument=config('clusterdelta.instrument','GC');
-        $root=Storage::disk('local')->path("research/clusterdelta/{$instrument}/5m/{$date}/{$kind}");
+        if(!in_array($timeframe,['5m','15m','1h'],true)) throw new \InvalidArgumentException('Unsupported archive timeframe.');
+        $root=Storage::disk('local')->path("research/clusterdelta/{$instrument}/{$timeframe}/{$date}/{$kind}");
         if(!is_dir($root)) return [];
         $latest=[];
         foreach(glob($root.'/*.json.gz')?:[] as $file){

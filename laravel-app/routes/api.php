@@ -41,6 +41,7 @@ Route::prefix('clusterdelta')->middleware('throttle:120,1')->group(function () {
 });
 
 Route::get('/orderflow/footprint', [\App\Http\Controllers\FootprintController::class, 'showFootprint']);
+Route::get('/ctrader/footprint', [\App\Http\Controllers\CTraderFootprintController::class, 'index']);
 
 /* ── Python microservice → tick data ── */
 Route::post('/ticks', function (\Illuminate\Http\Request $request) {

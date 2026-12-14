@@ -62,9 +62,12 @@ class AlertDispatchService
         ]);
         $response = curl_exec($ch);
         $code     = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
         curl_close($ch);
 
-        if ($code !== 200) throw new \RuntimeException("Telegram API error {$code}: {$response}");
+        if ($code !== 200) throw new \RuntimeException($curlError
+            ? "Telegram transport error: {$curlError}"
+            : "Telegram API error {$code}: {$response}");
     }
 
     private function sendEmail(string $message, string $level): void

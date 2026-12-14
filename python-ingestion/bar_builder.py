@@ -1,7 +1,7 @@
 """
 bar_builder.py
 ──────────────
-Aggregates classified ticks into OHLCV + delta bars for multiple timeframes.
+Aggregates classified quote ticks into OHLC + tick-count bars for multiple timeframes.
 
 Each completed bar:
   {
@@ -10,9 +10,9 @@ Each completed bar:
     "high":     float,
     "low":      float,
     "close":    float,
-    "buy_vol":  int,   (buy-aggressor tick count)
-    "sell_vol": int,   (sell-aggressor tick count)
-    "delta":    int,   (buy_vol - sell_vol)
+    "buy_vol":  int,   (estimated up-tick count; legacy key name)
+    "sell_vol": int,   (estimated down-tick count; legacy key name)
+    "delta":    int,   (estimated up-tick count minus down-tick count)
     "tf":       str    ("5m", "15m", etc.)
   }
 """
@@ -35,9 +35,9 @@ TF_SECONDS = {
 
 class Bar:
     __slots__ = ("tf", "open_time", "open", "high", "low", "close",
-                 "buy_vol", "sell_vol", "tick_count")
+                 "buy_vol", "sell_vol", "tick_count", "unknown_ticks", "source")
 
-    def __init__(self, tf: str, open_time: int, first_price: float):
+    def __init__(self, tf: str, open_time: int, first_price: float, source: str = "ctrader"):
         self.tf         = tf
         self.open_time  = open_time
         self.open       = first_price
@@ -47,6 +47,8 @@ class Bar:
         self.buy_vol    = 0
         self.sell_vol   = 0
         self.tick_count = 0
+        self.unknown_ticks = 0
+        self.source = source
 
     def update(self, price: float, direction: str):
         if price > self.high:  self.high  = price
@@ -55,8 +57,10 @@ class Bar:
         self.tick_count += 1
         if direction == "BUY":
             self.buy_vol += 1
-        else:
+        elif direction == "SELL":
             self.sell_vol += 1
+        else:
+            self.unknown_ticks += 1
 
     @property
     def delta(self) -> int:
@@ -73,6 +77,10 @@ class Bar:
             "sell_vol":  self.sell_vol,
             "delta":     self.delta,
             "tick_count": self.tick_count,
+            "unknown_ticks": self.unknown_ticks,
+            "source": self.source,
+            "volume_semantics": "tick_count_not_traded_volume" if self.source == "pepperstone_ctrader" else "tick_count",
+            "delta_method": "midprice_tick_rule_estimate" if self.source == "pepperstone_ctrader" else "tick_direction_count",
             "tf":        self.tf,
         }
 
@@ -98,7 +106,8 @@ class BarBuilder:
         """
         price     = tick["mid"]
         direction = tick["direction"]
-        now_ts    = int(time.time())
+        now_ts    = int(tick.get("ts", time.time()))
+        source    = tick.get("source", "ctrader")
 
         for tf in self._timeframes:
             period   = TF_SECONDS.get(tf, 900)
@@ -108,7 +117,7 @@ class BarBuilder:
 
             if bar is None:
                 # First tick ever — open new bar
-                self._bars[tf] = Bar(tf, bar_open, price)
+                self._bars[tf] = Bar(tf, bar_open, price, source)
                 self._bars[tf].update(price, direction)
 
             elif bar_open > bar.open_time:
@@ -116,7 +125,7 @@ class BarBuilder:
                 closed = bar.to_dict()
                 self._on_bar_closed(closed)
 
-                new_bar = Bar(tf, bar_open, price)
+                new_bar = Bar(tf, bar_open, price, source)
                 new_bar.update(price, direction)
                 self._bars[tf] = new_bar
 
