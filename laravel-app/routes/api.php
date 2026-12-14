@@ -12,25 +12,7 @@ Route::get('/system-status', function (\App\Services\SystemMonitorService $monit
     return response()->json($monitor->status())->header('Cache-Control', 'no-store');
 });
 
-Route::get('/price-zones', function (\App\Services\PriceZoneService $zones) {
-    return response()->json($zones->status())->header('Cache-Control', 'no-store');
-});
-Route::get('/zone-study',[\App\Http\Controllers\ZoneStudyController::class,'data']);
 Route::get('/variable-opportunities',[\App\Http\Controllers\VariableOpportunityController::class,'data']);
-
-Route::get('/zone-alerts', function (\Illuminate\Http\Request $request, \App\Services\PriceZoneService $zones) {
-    $data = $request->validate(['after' => 'sometimes|integer|min:0']);
-    $query = \App\Models\AlertLog::where('channel', 'browser')->where('type', 'like', 'ZONE_%')
-        ->whereIn('price_zone_id', $zones->scope()->select('id'));
-    $latest = (int) (clone $query)->max('id');
-    if (!isset($data['after']) || $data['after'] > $latest) {
-        return response()->json(['cursor' => $latest, 'alerts' => []])->header('Cache-Control', 'no-store');
-    }
-    $alerts = $query->where('id', '>', $data['after'])->orderBy('id')->limit(50)
-        ->get(['id', 'message', 'created_at', 'price_zone_id']);
-    return response()->json(['cursor' => $alerts->last()?->id ?? (int) $data['after'], 'alerts' => $alerts])
-        ->header('Cache-Control', 'no-store');
-});
 
 Route::prefix('clusterdelta')->middleware('throttle:120,1')->group(function () {
     Route::post('/history', [\App\Http\Controllers\BrokerHistoryController::class, 'storeHistory']);

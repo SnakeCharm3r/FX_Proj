@@ -28,6 +28,7 @@ return [
     'ctrader_pressure_lookback' => (int) env('OF_CTRADER_PRESSURE_LOOKBACK', 12),
     'ctrader_pressure_shift_pp' => (float) env('OF_CTRADER_PRESSURE_SHIFT_PP', 5),
     'ctrader_pressure_resolution_m5' => (int) env('OF_CTRADER_PRESSURE_RESOLUTION_M5', 20),
+    'ctrader_delta_extreme_threshold' => (float) env('OF_CTRADER_DELTA_EXTREME_THRESHOLD', 10),
     'scalp_min_confluence' => (int) env('OF_SCALP_MIN_CONFLUENCE', 60),
     'scalp_delta_share' => (float) env('OF_SCALP_DELTA_SHARE', 0.10),
     'scalp_min_delta_share' => (float) env('OF_SCALP_MIN_DELTA_SHARE', 0.05),

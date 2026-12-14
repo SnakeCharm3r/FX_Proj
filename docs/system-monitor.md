@@ -28,4 +28,4 @@ The monitor also shows a Setup detector card based on its recent evaluation hear
 
 ## H1 price-zone monitoring
 
-`orderflow:watch` now also calls `price-zones:process`. The dashboard's demand/supply panel shows that monitor's recent heartbeat, active/unverified counts, and input readiness. It checks broker-price arrivals independently of the footprint confluence threshold. H1 candles can be reconstructed from complete M15 groups when the separate H1 export is stale; the dashboard labels that source. See [demand-supply-zones.md](demand-supply-zones.md).
+The H1 Zone Monitor and its dashboard overlay have been removed from the active application. The `price-zones` commands are no longer scheduled or called by `orderflow:watch`. Historical implementation notes remain in [demand-supply-zones.md](demand-supply-zones.md).

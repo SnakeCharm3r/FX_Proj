@@ -62,7 +62,7 @@
     <div class="col-12 col-xl-8">
         <div class="card-panel">
             <div class="card-header-custom">
-                <span><i class="bi bi-graph-up me-1" style="color:var(--gold)"></i>GC Footprint Chart</span>
+                <span><i class="bi bi-graph-up me-1" style="color:var(--gold)"></i>GC Futures Chart</span>
                 <div class="d-flex align-items-center gap-2">
                     <div class="btn-group btn-group-sm" id="tf-buttons">
                         @foreach(['1m','5m','15m','30m','1h','4h','1d'] as $tf)
@@ -78,12 +78,10 @@
                         <option value="bar">OHLC Bars</option>
                         <option value="area">Area</option>
                     </select>
-                    <a class="btn btn-sm btn-outline-warning" href="{{ route('orderflow.footprint') }}" onclick="this.href='/orderflow/footprint?tf='+currentTf">Footprint</a>
                 </div>
             </div>
             <div style="position:relative" id="price-chart-wrap">
                 <div id="tv-chart" style="height:380px;width:100%"></div>
-                <svg id="sd-zone-overlay" role="img" aria-label="1H demand and supply zones" style="position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none"></svg>
                 <div id="chart-legend" style="position:absolute;top:8px;left:12px;z-index:10;font-size:.72rem;font-family:'JetBrains Mono',monospace;pointer-events:none">
                     <div><span style="color:#8d97b0">GC futures &bull; native footprint &bull; <span id="legend-tf">{{ $initialTimeframe }}</span></span>
                     <span id="legend-ohlc" style="color:#aaa;margin-left:.5rem"></span></div>
@@ -92,7 +90,6 @@
                 </div>
             </div>
             <div id="volume-chart" style="height:80px;border-top:1px solid var(--bg-border)"></div>
-            @include('dashboard.price-zones')
         </div>
     </div>
 
@@ -177,7 +174,7 @@
         <div class="card-panel">
             <div class="card-header-custom">
                 <span><i class="bi bi-clock-history me-1" style="color:var(--gold)"></i>Recent Setups</span>
-                <a href="{{ route('setups.index') }}" style="font-size:.7rem;color:var(--gold);text-decoration:none">View All <i class="bi bi-arrow-right"></i></a>
+                <a href="{{ route('signals.index') }}" style="font-size:.7rem;color:var(--gold);text-decoration:none">Signal History <i class="bi bi-arrow-right"></i></a>
             </div>
             <div class="p-2">
                 @forelse($recentSetups as $setup)
@@ -213,7 +210,6 @@ let currentTf = @json($initialTimeframe);
 window.GFTimeframe = currentTf;
 window.GFFollowActiveFeed = @json(!request()->filled('setup_id'));
 let chartType = 'candlestick', chartLoadSequence = 0, chartLoadedTf = null;
-let priceZoneOverlay = null, latestChartCandles = [];
 let targetPollPending = false;
 const focusedChartSetup = @json($focusedChartData);
 function addFocusedSetupLevels() {
@@ -283,9 +279,6 @@ function initCharts() {
 
     mainChart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r) volChart.timeScale().setVisibleLogicalRange(r); });
     volChart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r) mainChart.timeScale().setVisibleLogicalRange(r); });
-    priceZoneOverlay = GFPriceZones.mount(mainChart, () => candleSeries, () => latestChartCandles,
-        () => ({'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400}[currentTf]));
-
     mainChart.subscribeCrosshairMove(param => {
         if (!param.time || !param.seriesData.size) return;
         const d = param.seriesData.get(candleSeries);
@@ -308,7 +301,6 @@ function loadChartData(tf) {
         .then(r => { if (!r.ok) throw new Error('Chart request failed'); return r.json(); })
         .then(d => {
             if (sequence !== chartLoadSequence || tf !== currentTf) return;
-            latestChartCandles = d.candles || [];
             if (d.candles) candleSeries.setData(chartType === 'area'
                 ? d.candles.map(b => ({time: b.time, value: b.close})) : d.candles);
             if (d.volume)   volumeSeries.setData(d.volume);
@@ -343,8 +335,6 @@ function loadChartData(tf) {
             } else {
                 document.getElementById('chart-update-status').textContent = `No ${tf} bars received. Attach the bridge to an MT5 ${tf} chart.`;
             }
-            priceZoneOverlay?.draw();
-
             // Update chart stats legend
             if (d.stats) {
                 const statsEl = document.getElementById('chart-stats');
@@ -414,7 +404,6 @@ function seedDemoChart() {
 document.addEventListener('DOMContentLoaded', initCharts);
 
 function switchTimeframe(tf, automatic = false) {
-    latestChartCandles = []; priceZoneOverlay?.draw();
     currentTf = tf;
     window.GFTimeframe = tf;
     if (!automatic) window.GFFollowActiveFeed = false;

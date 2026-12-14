@@ -182,10 +182,12 @@ class VariableOpportunityService
             }
             if(!in_array($locked->telegram_status,$historical?['historical','pending','failed']:['pending','failed'],true))return false;
             if($locked->telegram_status==='failed'&&$locked->telegram_attempted_at?->gt(now()->subMinute()))return false;
-            $strict=Setup::where('source',$locked->source)->where('instrument',$locked->instrument)
-                ->where('timeframe','5m')->where('candle_time',$locked->candle_time)->pluck('id');
-            if(AlertLog::whereIn('setup_id',$strict)->where('type','NEW_SETUP')->where('channel','telegram')->where('status','sent')->exists()){
-                $locked->update(['telegram_status'=>'covered_by_setup']);return false;
+            if(($locked->evidence['signal_type']??null)!=='delta_extreme'){
+                $strict=Setup::where('source',$locked->source)->where('instrument',$locked->instrument)
+                    ->where('timeframe','5m')->where('candle_time',$locked->candle_time)->pluck('id');
+                if(AlertLog::whereIn('setup_id',$strict)->where('type','NEW_SETUP')->where('channel','telegram')->where('status','sent')->exists()){
+                    $locked->update(['telegram_status'=>'covered_by_setup']);return false;
+                }
             }
             $locked->update(['telegram_status'=>'sending','telegram_attempted_at'=>now()]);return true;
         });
@@ -206,6 +208,17 @@ class VariableOpportunityService
         $instrument=htmlspecialchars($row->instrument,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         if ($row->source === 'pepperstone_ctrader') {
             $evidence=$row->evidence??[];
+            if(($evidence['signal_type']??null)==='delta_extreme'){
+                $finding=htmlspecialchars((string)($evidence['status']??'DELTA EXTREME'),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+                $delta=(float)($evidence['delta']??0);$ticks=(int)($evidence['tick_count']??0);
+                $date=CarbonImmutable::createFromTimestampUTC((int)$row->candle_time)
+                    ->setTimezone('Africa/Dar_es_Salaam')->format('d.m.Y H:i EAT');
+                $origin=$historical?'Historical cTrader backfill':'Live cTrader feed';
+                $price=(float)($evidence['signal_price']??$row->entry);
+                return sprintf("<b>Pepperstone XAUUSD · %s</b>\n%s data finding · %s\nSignal price: <b>%.2f</b>\nEstimated delta: <b>%+.0f (%+.1f%%)</b> · %s quote ticks\nThreshold: ±%.1f%%\n<i>Quote-tick estimate, not executed trade volume. This is a data finding, not an entry instruction.</i>",
+                    $finding,$origin,$date,$price,$delta,$row->delta_pct,number_format($ticks),
+                    (float)($evidence['threshold_pct']??config('orderflow.ctrader_delta_extreme_threshold',10)));
+            }
             $label=htmlspecialchars((string)($evidence['status_label']??'Confirmed cTrader signal'),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
             $reason=htmlspecialchars((string)($evidence['reason']??''),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
             $delta=(float)($evidence['delta']??0);

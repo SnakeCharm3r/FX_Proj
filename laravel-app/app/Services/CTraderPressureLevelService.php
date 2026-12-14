@@ -62,6 +62,7 @@ class CTraderPressureLevelService
                 'h1_aligned'=>$h1Context['direction']==='MIXED'?null:$h1Context['direction']===$pressure,
                 'status'=>'PRESSURE_SHIFT',
                 'status_label'=>'Pressure shift',
+                'status_markers'=>['PL'],
                 'result_direction'=>null,
                 'resolved_at'=>null,
                 'tracker_absorption'=>null,
@@ -161,6 +162,13 @@ class CTraderPressureLevelService
                 $level['status']='PRESSURE_SHIFT';
                 $level['status_label']='Pressure shift';
             }
+            $level['status_markers']=match($level['status']){
+                'FAILED_ABSORPTION_CONTINUATION'=>['ABS','CONT'],
+                'REVERSAL_CONFIRMED'=>['ABS','REV'],
+                'ABSORPTION_CANDIDATE','ABSORPTION_SEQUENCE'=>['ABS'],
+                'CONTINUATION_CONFIRMED'=>$reactionCandidate?['ABS','CONT']:['CONT'],
+                default=>['PL'],
+            };
             $levels[]=$level;
         }
         return $levels;

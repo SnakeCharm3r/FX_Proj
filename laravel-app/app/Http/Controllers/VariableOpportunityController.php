@@ -141,6 +141,7 @@ class VariableOpportunityController extends Controller
 
         return response()->json(['date'=>$date,'days'=>$days,'timeframe'=>$tf,'timezone'=>'Africa/Dar_es_Salaam',
             'price_source'=>$priceSource,'delta_source'=>$deltaSource,'orderflow_source'=>$deltaSourceLabel,
+            'ctrader_delta_extreme_threshold'=>(float)config('orderflow.ctrader_delta_extreme_threshold',10),
             'delta_method'=>$deltaSource==='ctrader_estimate'?'midprice_tick_rule_estimate':'executed_volume_delta',
             'volume_semantics'=>$deltaSource==='ctrader_estimate'?'tick_count_not_traded_volume':'traded_volume',
             'period_start'=>$start,'period_end'=>$end,

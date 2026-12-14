@@ -65,7 +65,7 @@
                     @endif
                 </div>
                 @if($showManageLink ?? true)
-                <a class="small d-inline-block mt-3" style="color:var(--gold)" href="{{ route('setups.index', ['setup_id' => $activeSetup->id]) }}">Manage this setup →</a>
+                <a class="small d-inline-block mt-3" style="color:var(--gold)" href="{{ route('signals.index') }}">View signal history →</a>
                 @endif
                 @else
                 <div class="text-center py-4" style="color:var(--text-muted-custom)">

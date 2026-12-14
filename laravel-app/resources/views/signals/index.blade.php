@@ -6,7 +6,7 @@
 <div class="d-flex align-items-center justify-content-between mb-3">
     <div>
         <h5 class="mb-0" style="font-weight:700;color:#e2e8f0"><i class="bi bi-activity me-2" style="color:var(--gold)"></i>Signal History</h5>
-        <small style="color:var(--text-muted-custom)">Signals supporting saved setups. Conditions below the setup threshold are visible on the <a href="{{ route('setups.index') }}" style="color:var(--gold)">live setup checklist</a>.</small>
+        <small style="color:var(--text-muted-custom)">Signals supporting saved setups.</small>
     </div>
 </div>
 
@@ -41,7 +41,7 @@
                     <td style="font-family:'JetBrains Mono',monospace">{{ $sig->value ?? '—' }}</td>
                     <td style="font-family:'JetBrains Mono',monospace;color:var(--gold)">{{ number_format($sig->price, 2) }}</td>
                     <td>
-                        @if($sig->setup_id) <a href="{{ route('setups.index') }}?id={{ $sig->setup_id }}" style="color:var(--gold);font-size:.75rem;text-decoration:none"><i class="bi bi-link me-1"></i>#{{ $sig->setup_id }}</a>
+                        @if($sig->setup_id) <a href="{{ route('dashboard', ['setup_id' => $sig->setup_id]) }}" style="color:var(--gold);font-size:.75rem;text-decoration:none"><i class="bi bi-link me-1"></i>#{{ $sig->setup_id }}</a>
                         @else <span style="color:#555;font-size:.75rem">—</span>
                         @endif
                     </td>

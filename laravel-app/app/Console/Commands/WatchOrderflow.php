@@ -14,8 +14,6 @@ class WatchOrderflow extends Command
         $interval = max(5, (int) $this->option('interval'));
         $this->info('Setup detector running. Completed candles only. Stop with Ctrl+C.');
         while (true) {
-            $this->call('price-zones:process');
-            $this->call('price-zones:observe');
             $this->call('orderflow:process');
             $this->call('opportunities:process');
             $this->call('ctrader:process-opportunities');

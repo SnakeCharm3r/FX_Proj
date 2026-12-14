@@ -1,5 +1,7 @@
 # H1 demand and supply zones
 
+**Archived feature:** The H1 Zone Monitor page, dashboard overlay, browser notifications and automatic scan loop have been removed from the active application. `/zones` redirects to the dashboard. Historical zone records are retained; this document describes the former implementation.
+
 The dashboard now overlays price zones on broker XAUUSD candles. Select **1H view** beneath the chart to inspect their origin, **Show boxes** to toggle the overlay, and **Include invalidated** to review historical zones. The levels table includes origin and confirmation timestamps in UTC.
 
 The user's selected bounds are the rejection wick up to the candle body:

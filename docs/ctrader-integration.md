@@ -21,3 +21,11 @@ The dedicated `goldflow-ctrader.service` runs alongside the ClusterDelta forward
 - `GET /orderflow/ctrader-footprint` displays the same feed separately from the ClusterDelta footprint page.
 
 The response includes `delta_method=midprice_tick_rule_estimate`, `volume_semantics=quote_update_count_not_traded_volume`, and freshness metadata. Missing or stale data is reported directly; the app does not synthesize quote levels.
+
+## Opportunity chart findings and Telegram
+
+The cTrader opportunity scanner evaluates completed live M5 bars on every `ctrader:process-opportunities` watcher cycle. A signed estimated delta share at or above `OF_CTRADER_DELTA_EXTREME_THRESHOLD` is recorded as OVERBOUGHT; a share at or below its negative is recorded as OVERSOLD. The default threshold is 10%. Each finding is stored once per candle, marked on the opportunity chart at its candle, and includes the signal close price, estimated delta, and quote-tick count. It is a data finding, not an entry instruction.
+
+When a cTrader history backfill completes, the same threshold is evaluated over its completed M5 bars. Matching findings are stored and sent once to Telegram with a historical-backfill label. Telegram delivery requires `OF_EXTERNAL_ALERTS_ENABLED=true` and valid Telegram configuration. Messages identify the price and EAT candle time; cTrader delta remains a quote-tick estimate rather than executed trade volume.
+
+To explicitly replay and notify all qualifying OB/OS findings from the latest complete cTrader history window, run `php artisan ctrader:process-opportunities --backfill`. Evaluation keys make repeated runs idempotent.

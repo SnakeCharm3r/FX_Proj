@@ -114,14 +114,10 @@
     <nav class="mt-2">
         <div class="sidebar-section">Analysis</div>
         <a href="{{ route('dashboard') }}"       class="{{ request()->routeIs('dashboard')       ? 'active':'' }}"><i class="bi bi-speedometer2"></i> Dashboard</a>
-        <a href="{{ route('zones.index') }}" class="{{ request()->routeIs('zones.index')?'active':'' }}"><i class="bi bi-bounding-box"></i> H1 Zone Monitor</a>
         <a href="{{ route('opportunities.index') }}" class="{{ request()->routeIs('opportunities.index')?'active':'' }}"><i class="bi bi-signpost-split"></i> Opportunity Chart</a>
-        <a href="{{ route('setups.index') }}"    class="{{ request()->routeIs('setups.index','setups.show','setups.observation') ? 'active':'' }}"><i class="bi bi-lightning-charge-fill"></i> Setups</a>
-        <a href="{{ route('setups.tester') }}"   class="{{ request()->routeIs('setups.tester') ? 'active':'' }}"><i class="bi bi-clipboard-data"></i> Strategy Tester</a>
+        <a href="{{ route('setups.tester') }}"   class="{{ request()->routeIs('setups.tester','setups.tester.scalp') ? 'active':'' }}"><i class="bi bi-clipboard-data"></i> Strategy Tester</a>
         <a href="{{ route('signals.index') }}"   class="{{ request()->routeIs('signals.*')       ? 'active':'' }}"><i class="bi bi-activity"></i> Signal History</a>
         <div class="sidebar-section mt-2">Orderflow</div>
-        <a href="{{ route('orderflow.footprint') }}" class="{{ request()->routeIs('orderflow.footprint') ? 'active':'' }}"><i class="bi bi-grid-3x3"></i> Footprint</a>
-        <a href="{{ route('orderflow.ctrader-footprint') }}" class="{{ request()->routeIs('orderflow.ctrader-footprint') ? 'active':'' }}"><i class="bi bi-grid-1x2"></i> cTrader Tick Footprint</a>
         <a href="{{ route('orderflow.delta') }}"     class="{{ request()->routeIs('orderflow.delta')     ? 'active':'' }}"><i class="bi bi-arrow-left-right"></i> Delta Analysis</a>
         <a href="{{ route('orderflow.imbalance') }}" class="{{ request()->routeIs('orderflow.imbalance') ? 'active':'' }}"><i class="bi bi-layers-fill"></i> Imbalance Zones</a>
         <a href="{{ route('orderflow.cvd') }}"       class="{{ request()->routeIs('orderflow.cvd')       ? 'active':'' }}"><i class="bi bi-graph-up-arrow"></i> CVD</a>
@@ -322,7 +318,6 @@ Echo.channel('xauusd.setups').listen('.setup.detected', (e) => {
     b.textContent = parseInt(b.textContent||0) + 1;
 });
 </script>
-@include('layouts.zone-notifications')
 @stack('scripts')
 </body>
 </html>
